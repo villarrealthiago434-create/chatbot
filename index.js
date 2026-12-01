@@ -5,13 +5,20 @@ const app = express();
 app.use(express.json());
 
 const PORT = process.env.PORT || 3000;
-const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
-const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
-const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_KEY;
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'cuidarbot_clave_123';
+const WHATSAPP_TOKEN =
+  process.env.WHATSAPP_TOKEN ||
+  'EAAprohOJCfoBTFoqmpw1UBqaJBVHB1ww80e8IbfZBWyLBLLdAXzawzGHeihbhZB87ofZAzczJ82TD3hEngLyjUN8R6YMwa9DW1w3hOjC41z7q7ZAF8v5fcQrhOzugVY9HiB3JboxxC3aZBT1BLXTf0PAcHWDu7AiIXIKOXZC4KXisf870bqfPklAp0TgWmgHWpGpKiwa8dQ1jHLKVs5mXY8aH359qb1ZCakGTmL';
+const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || '1537340806120447';
+const SUPABASE_URL =
+  process.env.SUPABASE_URL || 'https://tuxharkznvqdmxjandsh.supabase.co';
+const SUPABASE_KEY =
+  process.env.SUPABASE_KEY ||
+  'sb_publishable_yUrxxgz8N9GbVW1m17-Mrw_Kmw3If06';
+const TELEGRAM_BOT_TOKEN =
+  process.env.TELEGRAM_BOT_TOKEN ||
+  '9191798814:AAG1ZUKR1MWHoycKE3PrKofV9FXs-Ld2HAU';
+const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '-5328469097';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const sesiones = new Map();
