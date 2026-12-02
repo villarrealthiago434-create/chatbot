@@ -5,103 +5,126 @@ const app = express();
 app.use(express.json());
 
 const PORT = process.env.PORT || 3000;
-
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'cuidarbot_clave_123';
-const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN || 'EAAproh0JCfoBTFoqmpw1UBqaJBVHB1ww80e8IbfZBWYLBLLdAXzawzGHeihb';
-const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || '1537340806120447';
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9191798814:AAG1';
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '-5328469097';
+const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
+const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_KEY;
 
-const SUPABASE_URL = process.env.SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
-const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+const supabase = (SUPABASE_URL && SUPABASE_KEY)
+  ? createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
 
-app.get('/', (_req, res) => {
+// Ruta de salud
+app.get('/', (req, res) => {
   res.status(200).send('CuidarBot activo');
 });
 
-app.get('/health', (_req, res) => {
-  res.status(200).json({ status: 'ok', service: 'CuidarBot' });
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
 });
 
+// RUTA PARA REGISTRAR EL WEBHOOK AUTOMÁTICAMENTE EN META
+app.get('/registrar-webhook', async (req, res) => {
+  try {
+    const secret = req.query.secret;
+    if (!secret) {
+      return res.status(400).send('Falta ?secret=TU_CLAVE_SECRETA al final de la URL');
+    }
+
+    const params = new URLSearchParams({
+      object: 'whatsapp_business_account',
+      callback_url: 'https://chatbot-63ov.onrender.com/webhook',
+      verify_token: VERIFY_TOKEN,
+      fields: 'messages',
+      access_token: `2933093623728634|${secret.trim()}`
+    });
+
+    const response = await fetch('https://graph.facebook.com/v22.0/2933093623728634/subscriptions', {
+      method: 'POST',
+      body: params
+    });
+
+    const data = await response.json();
+    res.status(response.status).json(data);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Validación GET del Webhook de Meta
 app.get('/webhook', (req, res) => {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
 
-  if (mode === 'subscribe' && token === VERIFY_TOKEN && challenge) {
-    return res.status(200).send(String(challenge));
+  if (mode === 'subscribe' && token === VERIFY_TOKEN) {
+    return res.status(200).send(challenge);
   }
-
   return res.sendStatus(403);
 });
 
-async function sendTelegramAlert(text) {
-  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
-
-  await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: TELEGRAM_CHAT_ID,
-      text,
-    }),
-  }).catch((err) => console.error('Error enviando alerta a Telegram:', err));
-}
-
-async function sendWhatsAppReply(to, body) {
-  if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID || !to) return;
-
-  await fetch(`https://graph.facebook.com/v22.0/${PHONE_NUMBER_ID}/messages`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${WHATSAPP_TOKEN}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      to,
-      text: { body },
-    }),
-  }).catch((err) => console.error('Error enviando respuesta por WhatsApp:', err));
-}
-
-async function logInquiryToSupabase(phone, messageText) {
-  if (!supabase) return;
-
-  const { error } = await supabase
-    .from('consultas')
-    .insert([{ telefono: phone, mensaje: messageText, origen: 'whatsapp' }]);
-
-  if (error) {
-    console.error('Error guardando en Supabase:', error.message);
-  }
-}
-
+// Recepción de mensajes POST desde WhatsApp
 app.post('/webhook', async (req, res) => {
   res.sendStatus(200);
 
   try {
-    const entry = req.body?.entry?.[0];
-    const change = entry?.changes?.[0];
-    const message = change?.value?.messages?.[0];
+    const entry = req.body.entry?.[0];
+    const changes = entry?.changes?.[0];
+    const value = changes?.value;
+    const message = value?.messages?.[0];
 
     if (!message || message.type !== 'text') return;
 
     const from = message.from;
-    const text = message.text?.body?.trim() || '';
+    const text = message.text.body;
+    const contactName = value?.contacts?.[0]?.profile?.name || 'Sin nombre';
 
-    await logInquiryToSupabase(from, text);
-    await sendTelegramAlert(`Nueva consulta en CuidarBot\nTeléfono: ${from}\nMensaje: ${text}`);
+    const replyText = `Hola ${contactName}, recibimos tu consulta en el geriátrico: "${text}". En breve nuestro equipo se comunicará con vos.`;
 
-    const reply =
-      'Hola, soy CuidarBot. Recibimos tu consulta y nuestro equipo la revisará a la brevedad. ¿En qué podemos ayudarte?';
-    await sendWhatsAppReply(from, reply);
-  } catch (err) {
-    console.error('Error procesando webhook POST:', err);
+    // 1. Responder por WhatsApp
+    if (WHATSAPP_TOKEN && PHONE_NUMBER_ID) {
+      await fetch(`https://graph.facebook.com/v22.0/${PHONE_NUMBER_ID}/messages`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${WHATSAPP_TOKEN}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: from,
+          text: { body: replyText }
+        })
+      });
+    }
+
+    // 2. Avisar por Telegram
+    if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+      const tgMsg = `📩 *Nueva consulta WhatsApp*\n👤 *Nombre:* ${contactName}\n📱 *Tel:* ${from}\n💬 *Mensaje:* ${text}`;
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: TELEGRAM_CHAT_ID,
+          text: tgMsg,
+          parse_mode: 'Markdown'
+        })
+      });
+    }
+
+    // 3. Guardar en Supabase
+    if (supabase) {
+      await supabase.from('consultas').insert([
+        { telefono: from, nombre: contactName, mensaje: text, respuesta: replyText }
+      ]);
+    }
+  } catch (error) {
+    console.error('Error procesando mensaje:', error);
   }
 });
 
 app.listen(PORT, () => {
-  console.log(`CuidarBot escuchando en el puerto ${PORT}`);
+  console.log(`Servidor CuidarBot corriendo en puerto ${PORT}`);
 });
