@@ -29,7 +29,8 @@ app.get('/health', (req, res) => {
 // RUTA TEMPORAL PARA REGISTRAR EL WEBHOOK EN LA APP DE META
 app.get('/registrar-webhook', async (req, res) => {
   try {
-    const secret = req.query.secret;
+    const rawSecret = Array.isArray(req.query.secret) ? req.query.secret[0] : req.query.secret;
+    const secret = rawSecret ? String(rawSecret).trim() : '';
     if (!secret) {
       return res.status(400).send('Falta ?secret=TU_CLAVE_SECRETA al final de la URL');
     }
@@ -39,7 +40,7 @@ app.get('/registrar-webhook', async (req, res) => {
       callback_url: 'https://chatbot-63ov.onrender.com/webhook',
       verify_token: VERIFY_TOKEN,
       fields: 'messages',
-      access_token: `2933093623728634|${secret.trim()}`
+      access_token: `2933093623728634|${secret}`
     });
 
     const response = await fetch('https://graph.facebook.com/v22.0/2933093623728634/subscriptions', {
@@ -57,15 +58,19 @@ app.get('/registrar-webhook', async (req, res) => {
 // RUTA TEMPORAL PARA SUSCRIBIR LA CUENTA DE WHATSAPP (WABA) A LA APP
 app.get('/suscribir-waba', async (req, res) => {
   try {
-    const { waba_id, token } = req.query;
-    if (!waba_id || !token) {
+    const rawWaba = Array.isArray(req.query.waba_id) ? req.query.waba_id[0] : req.query.waba_id;
+    const rawToken = Array.isArray(req.query.token) ? req.query.token[0] : req.query.token;
+    const wabaId = rawWaba ? String(rawWaba).trim() : '';
+    const token = rawToken ? String(rawToken).trim() : '';
+
+    if (!wabaId || !token) {
       return res.status(400).send('Falta ?waba_id=TU_WABA_ID&token=TU_WHATSAPP_TOKEN');
     }
 
-    const response = await fetch(`https://graph.facebook.com/v22.0/${waba_id.trim()}/subscribed_apps`, {
+    const response = await fetch(`https://graph.facebook.com/v22.0/${wabaId}/subscribed_apps`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${token.trim()}`
+        'Authorization': `Bearer ${token}`
       }
     });
 
